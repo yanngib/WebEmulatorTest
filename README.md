@@ -39,8 +39,11 @@ npm run dev          # http://localhost:5199
 ### Testing with the IWE extension
 
 1. Install [Immersive Web Emulator](https://chromewebstore.google.com/detail/immersive-web-emulator/cgffilbpcibhmcfbgggfhfolhkfbhmik) in Chrome or Edge.
-2. Open `http://localhost:5199/` (with no `?emulator`), then open DevTools and use the **WebXR** tab or the extension's overlay.
-3. The HUD should show `immersive-vr: supported`. Click **ENTER VR**.
+2. Open `http://localhost:5199/` (with no `?emulator`). Use `localhost`, not the LAN address Vite also prints: that is a separate domain, and not a secure context.
+3. IWE 2.x is **off by default on every site**. Click the extension's toolbar icon (pin it via the puzzle-piece menu) to turn emulation on for `localhost`. The tab reloads and the icon switches to its active state. Click it again for a popup with **Stop**.
+4. The HUD should now show `immersive-vr: supported`. Click **ENTER VR**.
+
+If the HUD says "not supported", emulation isn't on for this site: you are seeing Chrome's own WebXR, which has no headset connected.
 
 ### Automated tests (Playwright + IWER)
 
