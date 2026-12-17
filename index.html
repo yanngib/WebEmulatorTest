@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WebXR Emulator Test Bench</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="hud">
+      <h1>WebXR Emulator Test Bench</h1>
+      <div class="row"><span>Emulator</span><b id="emu">–</b></div>
+      <div class="row"><span>navigator.xr</span><b id="xr-available">–</b></div>
+      <div class="row"><span>immersive-vr</span><b id="vr-supported">–</b></div>
+      <div class="row"><span>immersive-ar</span><b id="ar-supported">–</b></div>
+      <div class="row"><span>Session</span><b id="session">none</b></div>
+      <h2>Input sources</h2>
+      <pre id="inputs">–</pre>
+      <h2>Events</h2>
+      <pre id="events"></pre>
+      <p class="hint">
+        Modes: <a href="/">native / IWE extension</a> ·
+        <a href="/?emulator=iwer">built-in IWER + DevUI</a>
+      </p>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
