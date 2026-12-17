@@ -45,6 +45,18 @@ npm run dev          # http://localhost:5199
 
 If the HUD says "not supported", emulation isn't on for this site: you are seeing Chrome's own WebXR, which has no headset connected.
 
+### On a real headset (Meta Quest)
+
+WebXR needs a secure context, so plain `http://<your-ip>` won't work in the headset browser.
+
+```bash
+npm run dev:headset   # HTTPS with a self-signed cert on port 5443
+```
+
+Put the headset on the same Wi-Fi network, then in **Meta Quest Browser** open the `Network:` URL Vite prints (for example `https://192.168.1.20:5443`). The browser warns about the certificate: tap **Advanced**, then **Proceed**. Then press **ENTER VR** or **START AR**.
+
+If the headset is in developer mode and connected over USB, you can skip HTTPS: run `adb reverse tcp:5199 tcp:5199` and open `http://localhost:5199`.
+
 ### Automated tests (Playwright + IWER)
 
 ```bash
