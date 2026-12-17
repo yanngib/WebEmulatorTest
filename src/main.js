@@ -15,6 +15,7 @@ const state = {
   hits: {}, // cube name -> number of selects on it
   grabbed: {}, // handedness -> cube name
   playerOffset: { x: 0, z: 0 },
+  floor: { source: null, offset: 0 }, // AR floor calibration
   events: [],
 };
 window.__xrTest = state;
@@ -32,7 +33,8 @@ state.emulator = mode;
 $('emu').textContent = mode;
 
 // ---------------------------------------------------------------- scene
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+// alpha: clear to transparent so AR passthrough shows through (VR sets an opaque background).
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(window.devicePixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.xr.enabled = true;
@@ -202,6 +204,54 @@ function updateLocomotion(dt) {
   }
 }
 
+// ---------------------------------------------------------------- AR floor calibration
+// three's ARButton switches the renderer to the 'local' reference space, whose origin is
+// the head position at session start: left alone, y=0 (the grid) sits at eye height.
+// We measure where the real floor is in that space and shift the rig so world y=0 lands
+// on it. Sources, best first:
+//   1. a detected horizontal floor plane ('plane-detection', needs Quest Space Setup)
+//   2. the origin of the 'local-floor' space (the browser's floor estimate)
+//   3. an assumed standing eye height, if the floor is unknown (reported at eye level)
+const ASSUMED_EYE_HEIGHT = 1.6;
+let floorCalibration = null; // { floorSpace, startedAt, done }
+
+function setFloor(floorY, source) {
+  rig.position.y = -floorY;
+  state.floor = { source, offset: +(-floorY).toFixed(3) };
+  logEvent(`floor: ${source} (rig y ${state.floor.offset})`);
+}
+
+function calibrateFloor(frame, time) {
+  if (!floorCalibration || floorCalibration.done || !frame) return;
+  const refSpace = renderer.xr.getReferenceSpace();
+  floorCalibration.startedAt ??= time;
+
+  for (const plane of frame.detectedPlanes ?? []) {
+    if (plane.orientation !== 'horizontal') continue;
+    if (plane.semanticLabel && plane.semanticLabel !== 'floor') continue;
+    const pose = frame.getPose(plane.planeSpace, refSpace);
+    if (!pose) continue;
+    setFloor(pose.transform.position.y, plane.semanticLabel ? 'floor plane' : 'horizontal plane');
+    floorCalibration.done = true;
+    return;
+  }
+
+  if (state.floor.source === null) {
+    const { floorSpace } = floorCalibration; // XRReferenceSpace, or false if not granted
+    let floorY;
+    if (floorSpace) {
+      const pose = frame.getPose(floorSpace, refSpace);
+      if (!pose) return; // not tracking yet
+      floorY = pose.transform.position.y;
+    }
+    // A floor within 0.5 m of the eyes means the headset doesn't actually know it.
+    if (floorY !== undefined && floorY < -0.5) setFloor(floorY, 'local-floor');
+    else setFloor(-ASSUMED_EYE_HEIGHT, 'assumed standing height');
+  }
+  // Keep watching for a floor plane for a few seconds; planes arrive after session start.
+  if (time - floorCalibration.startedAt > 5000) floorCalibration.done = true;
+}
+
 // ---------------------------------------------------------------- HUD
 function describeInputs(session) {
   if (!session) return [];
@@ -261,6 +311,16 @@ renderer.xr.addEventListener('sessionstart', () => {
   state.sessionMode = session.environmentBlendMode === 'opaque' ? 'immersive-vr' : 'immersive-ar';
   scene.background = state.sessionMode === 'immersive-ar' ? null : new THREE.Color(0x202530);
   floor.visible = state.sessionMode !== 'immersive-ar';
+  rig.position.y = 0;
+  state.floor = { source: null, offset: 0 };
+  floorCalibration = null;
+  if (state.sessionMode === 'immersive-ar') {
+    const calibration = { floorSpace: null, startedAt: null, done: false };
+    session.requestReferenceSpace('local-floor').then(
+      (space) => (calibration.floorSpace = space),
+      () => (calibration.floorSpace = false), // not granted: fall back to assumed height
+    ).finally(() => (floorCalibration = calibration));
+  }
   logEvent(`sessionstart (${state.sessionMode}, blend=${session.environmentBlendMode})`);
   session.addEventListener('inputsourceschange', (e) => {
     logEvent(`inputsourceschange +${e.added.length} -${e.removed.length}`);
@@ -272,15 +332,18 @@ renderer.xr.addEventListener('sessionend', () => {
   state.inputSources = [];
   scene.background = new THREE.Color(0x202530);
   floor.visible = true;
+  rig.position.y = 0;
+  floorCalibration = null;
   logEvent('sessionend');
 });
 
 // ---------------------------------------------------------------- loop
 let hudTimer = 0;
-renderer.setAnimationLoop(() => {
+renderer.setAnimationLoop((time, frame) => {
   timer.update();
   const dt = timer.getDelta();
   if (state.sessionActive) {
+    calibrateFloor(frame, time);
     for (const entry of controllers) updateHover(entry);
     updateLocomotion(dt);
     state.inputSources = describeInputs(renderer.xr.getSession());

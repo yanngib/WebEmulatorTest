@@ -107,3 +107,31 @@ test('AR session starts with a non-opaque blend mode', async ({ page }) => {
   await page.locator('#ar-button').click();
   await expect.poll(async () => (await xrState(page)).sessionMode).toBe('immersive-ar');
 });
+
+test('AR floor falls back to standing height when the floor is unknown', async ({ page }) => {
+  await page.goto(URL);
+  await expect(page.locator('#ar-supported')).toHaveText('supported');
+  // Simulate a headset that can't provide a floor: refuse 'local-floor'.
+  await page.evaluate(() => {
+    const proto = XRSession.prototype;
+    const original = proto.requestReferenceSpace;
+    proto.requestReferenceSpace = function (type) {
+      if (type === 'local-floor' && this.environmentBlendMode !== 'opaque') {
+        return Promise.reject(new DOMException('no floor', 'NotSupportedError'));
+      }
+      return original.call(this, type);
+    };
+  });
+  await page.locator('#ar-button').click();
+  await expect.poll(async () => (await xrState(page)).floor.source).toBe('assumed standing height');
+  expect((await xrState(page)).floor.offset).toBeCloseTo(1.6, 1);
+});
+
+test('AR floor uses local-floor so y=0 is on the floor, not at eye level', async ({ page }) => {
+  await page.goto(URL);
+  await expect(page.locator('#ar-supported')).toHaveText('supported');
+  await page.locator('#ar-button').click();
+  await expect.poll(async () => (await xrState(page)).floor.source).toBe('local-floor');
+  // ARButton uses the 'local' space (origin at the head); the headset is 1.6 m up.
+  expect((await xrState(page)).floor.offset).toBeCloseTo(1.6, 1);
+});
